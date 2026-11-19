@@ -15,9 +15,9 @@ test('index.html carga los scripts en orden y tiene la estructura de solapas', (
   const scripts = [...html.matchAll(/<script src="js\/(\w+)\.js\?v=\d{12}"><\/script>/g)].map((m) => m[1]);
   // todos los archivos con la misma versión (tools/versionar.js), para que el navegador no mezcle viejos y nuevos
   assert.strictEqual(new Set([...html.matchAll(/\?v=(\d{12})"/g)].map((m) => m[1])).size, 1);
-  assert.deepStrictEqual(scripts, ['catalogo', 'logica', 'vista', 'indicadores', 'config', 'app']);
+  assert.deepStrictEqual(scripts, ['catalogo', 'logica', 'vista', 'indicadores', 'informes', 'config', 'app']);
   assert.match(html, /<nav class="solapas"[^>]*>[\s\S]*POSVENTA[\s\S]*<\/nav>/);
-  for (const t of ['checkin', 'checkout', 'agendamiento', 'general', 'auditoria', 'indicadores']) {
+  for (const t of ['checkin', 'checkout', 'agendamiento', 'general', 'auditoria', 'indicadores', 'informes']) {
     assert.match(html, new RegExp(`<button[^>]*class="subsolapa"[^>]*data-tipo="${t}"`), `falta la sub-solapa ${t}`);
   }
   assert.match(html, /<main id="app"/);

@@ -7,6 +7,7 @@ function doPost(e) {
   try {
     var p = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (p.accion === 'indicadores') res = indicadores_(p); // Indicadores.gs
+    else if (p.accion === 'registros') res = registros_(p); // Informes.gs
     else if (p.accion === 'guardar') res = guardarCheck_(p);
     else throw new Error('accion desconocida');
   } catch (err) {

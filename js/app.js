@@ -1,5 +1,5 @@
 /* app.js — único archivo que toca el DOM.
- * Usa window.CATALOGO, window.Logica, window.Vista, window.Indicadores y window.POSVENTA_CONFIG.
+ * Usa window.CATALOGO, window.Logica, window.Vista, window.Indicadores, window.Informes y window.POSVENTA_CONFIG.
  */
 (function () {
   'use strict';
@@ -8,9 +8,11 @@
   var Logica = window.Logica;
   var Vista = window.Vista;
   var Indicadores = window.Indicadores;
+  var Informes = window.Informes;
   var ENDPOINT = ((window.POSVENTA_CONFIG || {}).ENDPOINT || '').trim();
   var MARCADOR = 'PEGAR_AQUI_LA_URL_DEL_APPS_SCRIPT';
-  var TIPOS = ['checkin', 'checkout', 'agendamiento', 'general', 'auditoria', 'indicadores'];
+  var TIPOS = ['checkin', 'checkout', 'agendamiento', 'general', 'auditoria', 'indicadores', 'informes'];
+  var MAX_INFORMES = 40; // por PDF: cada informe es una imagen por página y muchos juntos traban la tablet
   var TEXTO_BOTON = { checkin: 'GUARDAR CHECK IN', checkout: 'GUARDAR CHECK OUT', agendamiento: 'GUARDAR AGENDAMIENTO',
     general: 'GUARDAR GENERAL', auditoria: 'GUARDAR AUDITORÍA' };
   var CAMPOS_LIBRES = ['or', 'patente', 'cliente', 'fechaTurno', 'observaciones', 'fechaCierre', 'aps', 'mecanico', 'firmaCalidad', 'trabajo'];
@@ -26,7 +28,8 @@
   var $guardar = document.getElementById('guardar');
 
   var estado = { tipo: 'checkin', sucursales: null, listas: {}, porTipo: {},
-    ind: { datos: null, firma: '', mes: '', sucursal: '', error: '', pideClave: false } };
+    ind: { datos: null, firma: '', mes: '', sucursal: '', error: '', pideClave: false },
+    inf: { tipo: 'checkin', mes: '', sucursal: '', datos: null, sel: {} } };
   TIPOS.forEach(function (t) { estado.porTipo[t] = { datos: {}, marcados: {}, fotos: [] }; });
 
   // ───────── localStorage (siempre con try/catch) ─────────
@@ -122,8 +125,9 @@
   function dibujar() {
     var tipo = estado.tipo;
     marcarSubsolapa(tipo);
-    document.body.classList.toggle('modo-indicadores', tipo === 'indicadores');
+    document.body.classList.toggle('modo-indicadores', tipo === 'indicadores' || tipo === 'informes');
     if (tipo === 'indicadores') { dibujarIndicadores(); return; }
+    if (tipo === 'informes') { dibujarInformes(); return; }
     var e = estado.porTipo[tipo];
     var cargando = estado.sucursales === null;
     var sucursales = estado.sucursales || [];
@@ -234,6 +238,19 @@
 
   $app.addEventListener('change', function (ev) {
     var el = ev.target;
+    if (estado.tipo === 'informes') {
+      var inf = estado.inf;
+      if (el.id === 'inf-tipo') { inf.tipo = el.value; inf.datos = null; inf.sel = {}; dibujarInformes(); cargarRegistros(); }
+      if (el.id === 'inf-mes') { inf.mes = el.value; inf.datos = null; inf.sel = {}; dibujarInformes(); cargarRegistros(); }
+      if (el.id === 'inf-sucursal') { inf.sucursal = el.value; inf.sel = {}; dibujarInformes(); }
+      if (el.classList.contains('inf-sel')) { inf.sel[el.getAttribute('data-id')] = el.checked; dibujarInformes(); }
+      if (el.id === 'inf-todos') {
+        inf.sel = {};
+        if (el.checked) Informes.filtrar(inf.datos && inf.datos.registros, inf.sucursal).forEach(function (r) { inf.sel[r.id] = true; });
+        dibujarInformes();
+      }
+      return;
+    }
     if (estado.tipo === 'indicadores') {
       if (el.id === 'ind-mes') { estado.ind.mes = el.value; estado.ind.datos = null; estado.ind.firma = ''; dibujarIndicadores(); cargarIndicadores(); }
       if (el.id === 'ind-sucursal') { estado.ind.sucursal = el.value; dibujarIndicadores(); }
@@ -297,6 +314,17 @@
 
   $app.addEventListener('click', function (ev) {
     if (ev.target.id === 'ind-actualizar') { cargarIndicadores(); return; }
+    if (ev.target.id === 'inf-buscar') { cargarRegistros(); return; }
+    if (ev.target.id === 'inf-descargar') {
+      var regs = Informes.filtrar(estado.inf.datos && estado.inf.datos.registros, estado.inf.sucursal);
+      descargarInformes(regs.filter(function (r) { return estado.inf.sel[r.id]; }), ev.target);
+      return;
+    }
+    var idPdf = ev.target.getAttribute && ev.target.getAttribute('data-inf-pdf');
+    if (idPdf) {
+      descargarInformes(((estado.inf.datos && estado.inf.datos.registros) || []).filter(function (r) { return r.id === idPdf; }), ev.target);
+      return;
+    }
     if (ev.target.id === 'ind-pdf') { descargarPdf(); return; }
     var i = ev.target.getAttribute && ev.target.getAttribute('data-quitar-foto');
     if (i === null || i === undefined) return;
@@ -313,6 +341,7 @@
     aviso('validacion', null);
     dibujar();
     if (estado.tipo === 'indicadores') cargarIndicadores();
+    if (estado.tipo === 'informes') cargarRegistros();
   });
 
   // ───────── Indicadores ─────────
@@ -332,21 +361,23 @@
       $app.innerHTML = '<div class="hoja hoja--indicadores">' + titulo + '<p class="ind-nada">Falta configurar la URL del Apps Script.</p></div>';
       return;
     }
-    // La clave sólo se pide si el Apps Script la exige (celda "Clave de indicadores" de la hoja Ajustes con algo escrito).
-    if (ind.pideClave) {
-      $app.innerHTML = '<div class="hoja hoja--indicadores">' + titulo +
-        '<form class="ind-clave" id="ind-clave"><p>Ingresá la clave de indicadores. Está en la pestaña <b>Ajustes</b> del Sheet; se pide una sola vez en este dispositivo.</p>' +
-        '<label class="campo"><span>Clave</span><input type="password" id="ind-clave-valor" autocomplete="off" required></label>' +
-        '<button type="submit" class="ind-boton ind-boton--rojo">Ver indicadores</button>' +
-        (ind.error ? '<p class="ind-error">' + Vista.esc(ind.error) + '</p>' : '') + '</form></div>';
-      var campo = document.getElementById('ind-clave-valor');
-      if (campo) campo.focus();
-      return;
-    }
+    if (ind.pideClave) { dibujarFormClave(titulo); return; }
     var filtros = { mes: ind.mes, sucursal: ind.sucursal };
     var extra = (estado.sucursales || []).map(function (s) { return s.nombre; });
     $app.innerHTML = '<div class="hoja hoja--indicadores">' + titulo + Indicadores.htmlControles(ind.datos, filtros, extra) +
       (ind.datos ? Indicadores.htmlContenido(ind.datos, filtros) : '<p class="ind-nada">Cargando indicadores…</p>') + '</div>';
+  }
+
+  // La clave sólo se pide si el Apps Script la exige (celda "Clave de indicadores" de la hoja Ajustes con algo escrito).
+  // Vale para INDICADORES e INFORMES.
+  function dibujarFormClave(titulo) {
+    $app.innerHTML = '<div class="hoja hoja--indicadores">' + titulo +
+      '<form class="ind-clave" id="ind-clave"><p>Ingresá la clave de indicadores. Está en la pestaña <b>Ajustes</b> del Sheet; se pide una sola vez en este dispositivo.</p>' +
+      '<label class="campo"><span>Clave</span><input type="password" id="ind-clave-valor" autocomplete="off" required></label>' +
+      '<button type="submit" class="ind-boton ind-boton--rojo">Entrar</button>' +
+      (estado.ind.error ? '<p class="ind-error">' + Vista.esc(estado.ind.error) + '</p>' : '') + '</form></div>';
+    var campo = document.getElementById('ind-clave-valor');
+    if (campo) campo.focus();
   }
 
   var cargandoInd = false;
@@ -452,15 +483,128 @@
     guardarClaveInd(v);
     estado.ind.pideClave = false;
     estado.ind.error = '';
-    dibujarIndicadores();
-    cargarIndicadores();
+    dibujar();
+    if (estado.tipo === 'indicadores') cargarIndicadores();
+    if (estado.tipo === 'informes') cargarRegistros();
   });
+
+  // ───────── Informes (un PDF por check guardado) ─────────
+
+  function dibujarInformes() {
+    var inf = estado.inf;
+    if (!inf.mes) inf.mes = mesActual();
+    var titulo = '<h2 class="pestana">INFORMES</h2>';
+    if (sinEndpoint) {
+      $app.innerHTML = '<div class="hoja hoja--indicadores">' + titulo + '<p class="ind-nada">Falta configurar la URL del Apps Script.</p></div>';
+      return;
+    }
+    if (estado.ind.pideClave) { dibujarFormClave(titulo); return; }
+    var sucursales = (estado.sucursales || []).map(function (s) { return s.nombre; });
+    ((inf.datos && inf.datos.registros) || []).forEach(function (r) {
+      var s = r.valores.Sucursal;
+      if (s && sucursales.indexOf(s) < 0) sucursales.push(s);
+    });
+    var filtros = { tipo: inf.tipo, mes: inf.mes, sucursal: inf.sucursal };
+    $app.innerHTML = '<div class="hoja hoja--indicadores">' + titulo +
+      '<p class="check__intro">Elegí el tipo de check y el mes. Podés bajar un informe con su botón PDF, o tildar varios y descargarlos juntos.</p>' +
+      Informes.htmlControles(filtros, inf.datos, sucursales.sort()) + Informes.htmlLista(inf.datos, filtros, inf.sel, CATALOGO) + '</div>';
+  }
+
+  var cargandoInf = false;
+  function cargarRegistros() {
+    var inf = estado.inf;
+    if (sinEndpoint || cargandoInf || (estado.ind.pideClave && !leerClaveInd())) return;
+    cargandoInf = true;
+    var pedido = { tipo: inf.tipo, mes: inf.mes || mesActual() };
+    enviar({ accion: 'registros', tipo: pedido.tipo, mes: pedido.mes, clave: leerClaveInd() }).then(function (r) {
+      cargandoInf = false;
+      if (inf.tipo !== pedido.tipo) return; // cambiaron el tipo mientras se cargaba
+      if (r && r.ok) {
+        aviso('ind', null);
+        estado.ind.pideClave = false;
+        inf.datos = r;
+        inf.mes = r.mes;
+        var ids = {};
+        r.registros.forEach(function (x) { ids[x.id] = true; });
+        Object.keys(inf.sel).forEach(function (id) { if (!ids[id]) delete inf.sel[id]; });
+      } else {
+        var error = (r && r.error) || 'respuesta inválida';
+        if (error === 'clave incorrecta') {
+          var habiaClave = !!leerClaveInd();
+          guardarClaveInd('');
+          estado.ind.pideClave = true;
+          estado.ind.error = habiaClave ? 'Clave incorrecta. Revisala en la pestaña Ajustes del Sheet.' : '';
+        } else if (error === 'accion desconocida') {
+          aviso('ind', htmlAviso('error', 'El Apps Script todavía no tiene la parte de informes: pegá Informes.gs y Guardar.gs y publicá una nueva versión.'));
+        } else {
+          aviso('ind', htmlAviso('error', 'No se pudieron leer los checks guardados: ' + Vista.esc(error) + '.'));
+        }
+      }
+      if (estado.tipo === 'informes') dibujarInformes();
+    }, function () {
+      cargandoInf = false;
+      aviso('ind', htmlAviso('error', 'Sin conexión: no se pudieron leer los checks guardados.', 'reintentar-inf', 'Reintentar'));
+    });
+  }
+
+  function esperarImagenes(caja) {
+    return Promise.all(Array.prototype.map.call(caja.querySelectorAll('img'), function (img) {
+      return img.complete ? Promise.resolve() : new Promise(function (ok) { img.onload = ok; img.onerror = ok; });
+    }));
+  }
+
+  // Un PDF con uno o varios informes: cada check arranca en página nueva (A4 vertical).
+  function descargarInformes(regs, boton) {
+    var inf = estado.inf;
+    if (!regs.length) return;
+    if (regs.length > MAX_INFORMES) {
+      aviso('ind', htmlAviso('error', 'Elegí hasta ' + MAX_INFORMES + ' checks por PDF (hay ' + regs.length + ' seleccionados).'));
+      return;
+    }
+    var textoBoton = boton.textContent;
+    boton.disabled = true;
+    boton.textContent = 'Generando PDF…';
+    var emitido = new Date();
+    var dos = function (n) { return (n < 10 ? '0' : '') + n; };
+    var emitidoTxt = emitido.getFullYear() + '-' + dos(emitido.getMonth() + 1) + '-' + dos(emitido.getDate()) + ' ' + dos(emitido.getHours()) + ':' + dos(emitido.getMinutes());
+    var caja = document.createElement('div');
+    caja.className = 'informe-caja informe-caja--vertical';
+    caja.innerHTML = regs.map(function (r) { return Informes.htmlRegistro(inf.tipo, r, CATALOGO, Vista, emitidoTxt); }).join('');
+    document.body.appendChild(caja);
+    var opciones = {
+      margin: [8, 8, 10, 8],
+      filename: Informes.nombreArchivo(inf.tipo, regs, inf.mes),
+      image: { type: 'jpeg', quality: 0.85 },
+      html2canvas: { scale: 1.6, backgroundColor: '#ffffff', useCORS: true },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak: { mode: ['css', 'legacy'], avoid: ['.grilla--fila', '.ofrecemos', '.postentrega', '.pregunta', '.protocolo__item',
+        '.observacion', '.observaciones', '.fotos', '.registro__resumen', '.informe__cabecera', '.seccion__titulo'] }
+    };
+    Promise.all([cargarGeneradorPdf(), esperarImagenes(caja)]).then(function (r) {
+      var hojas = Array.prototype.slice.call(caja.children);
+      // cada informe por separado (una imagen por informe) y todos en el mismo PDF
+      var trabajo = r[0]().set(opciones).from(hojas[0]).toPdf();
+      hojas.slice(1).forEach(function (h) {
+        trabajo = trabajo.get('pdf').then(function (pdf) { pdf.addPage(); }).from(h).toContainer().toCanvas().toPdf();
+      });
+      return trabajo.save();
+    }).then(function () {
+      aviso('ind', null);
+    }, function () {
+      aviso('ind', htmlAviso('error', 'No se pudo generar el PDF (¿sin conexión?). Probá de nuevo con señal.'));
+    }).then(function () {
+      if (caja.parentNode) caja.parentNode.removeChild(caja);
+      boton.disabled = false;
+      boton.textContent = textoBoton;
+    });
+  }
 
   $avisos.addEventListener('click', function (ev) {
     var accion = ev.target.getAttribute && ev.target.getAttribute('data-accion');
     if (accion === 'reintentar-config') { aviso('config', null); estado.sucursales = null; dibujar(); cargarConfig(); }
     if (accion === 'reintentar-pendientes') enviarCola();
     if (accion === 'reintentar-ind') { aviso('ind', null); cargarIndicadores(); }
+    if (accion === 'reintentar-inf') { aviso('ind', null); cargarRegistros(); }
   });
 
   // ───────── Guardar, cola sin conexión y confirmación ─────────
@@ -537,7 +681,7 @@
 
   $guardar.addEventListener('click', function () {
     var tipo = estado.tipo;
-    if (tipo === 'indicadores') return;
+    if (tipo === 'indicadores' || tipo === 'informes') return;
     var e = estado.porTipo[tipo];
     aviso('rechazo', null);
     var errores = Logica.validarDatos(tipo, e.datos).concat(Logica.validarRespuestas(tipo, e.marcados, CATALOGO));
@@ -606,6 +750,7 @@
   estado.tipo = tipoDesdeHash();
   dibujar();
   if (estado.tipo === 'indicadores') cargarIndicadores();
+  if (estado.tipo === 'informes') cargarRegistros();
   if (sinEndpoint) $guardar.disabled = true;
   cargarConfig();
   mostrarPendientes();

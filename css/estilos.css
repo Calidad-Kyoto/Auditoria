@@ -554,7 +554,7 @@ main#app { padding: 16px 24px 0; }
 
 /* ───────── Indicadores ───────── */
 
-body.modo-indicadores .barra-guardar { display: none; }
+body.modo-indicadores .barra-guardar { display: none; } /* también en INFORMES */
 body.modo-indicadores { padding-bottom: 24px; }
 .hoja--indicadores { max-width: 1240px; }
 
@@ -699,6 +699,80 @@ body.modo-indicadores { padding-bottom: 24px; }
 .informe .ind-analisis { margin-top: 10px; padding: 8px 12px; }
 .informe .ind-analisis__resumen { font-size: 13px; }
 .informe .seccion__titulo { margin-top: 18px; }
+
+/* ───────── Informes (un PDF por check guardado) ───────── */
+
+.inf-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 12px; }
+.inf-todos { display: flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; }
+.inf-todos input, .inf-sel { width: 20px; height: 20px; accent-color: var(--rojo-nissan); cursor: pointer; }
+.inf-ayuda { font-size: 13px; color: var(--gris-texto); }
+.inf-tabla td { white-space: nowrap; }
+.inf-tabla td:nth-child(5) { white-space: normal; }
+.inf-pdf { height: 34px; padding: 0 14px; font-size: 13px; }
+
+/* El informe: A4 vertical, 194 mm de ancho útil (733 px) */
+.informe-caja--vertical { width: 733px; }
+.registro { width: 100%; box-sizing: border-box; padding: 0 2px 4px; background: var(--blanco); color: var(--negro); }
+.registro .informe__logo { width: 190px; }
+.registro .informe__titulos h1 { font-size: 22px; }
+.registro__resumen { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 14px; margin-bottom: 16px; align-items: start; }
+.registro__datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; }
+.registro__dato { display: flex; flex-direction: column; padding: 4px 0; border-bottom: 1px solid var(--gris-borde); }
+.registro__dato span { font-size: 11px; color: var(--gris-texto); text-transform: uppercase; letter-spacing: .03em; }
+.registro__dato b { font-size: 14px; }
+.registro__dato--fecha b { color: var(--rojo-nissan); }
+.registro__pct { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.registro__pct .ind-barra { grid-column: 1 / -1; height: 10px; }
+.registro__caja { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; border-radius: 6px; color: var(--blanco); }
+.registro__caja span { font-size: 12px; font-weight: 700; letter-spacing: .05em; }
+.registro__caja b { font-size: 26px; line-height: 1.1; }
+.registro__caja small { font-size: 11px; }
+.registro__caja--ok { background: var(--verde); }
+.registro__caja--no { background: var(--rojo-nissan); }
+.registro__nc { grid-column: 1 / -1; text-align: center; color: var(--gris-texto); }
+.registro--agendamiento { background: radial-gradient(ellipse at center, #FFFFFF 60%, #F2F2F2 100%); }
+
+/* Check ya completado (modo informe de Vista.htmlCheck) */
+span.casillero { display: block; }
+span.casillero--si { background-image: none; color: var(--blanco); font-size: 20px; font-weight: 700; line-height: 24px; text-align: center; }
+.check--informe .ofrecemos__titulo { writing-mode: horizontal-tb; transform: none; overflow: visible; }
+.check--informe .ofrecemos__titulo span { display: inline-block; transform: rotate(-90deg); white-space: nowrap; }
+/* auditoría más compacta en el PDF: fotos de ejemplo más chicas y menos aire entre preguntas */
+.check--informe .pregunta__foto { max-height: 180px; margin-top: 6px; }
+.check--informe .pregunta { padding: 10px 4px; }
+.check--informe .pregunta__texto { font-size: 15px; }
+.check--informe .pregunta__ayuda, .check--informe .seccion__desc { font-size: 12px; }
+.check--informe .opcion__marca { padding: 5px 12px; }
+.check--informe .seccion__titulo { margin-top: 16px; }
+.casillero--si {
+  background-color: var(--negro);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12.5l5 5L20 6.5' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.check--informe .protocolo__item span.casillero { flex: 0 0 28px; }
+.check--informe .celda, .check--informe .protocolo__item { cursor: default; }
+.check--informe .grilla--4 { grid-template-columns: repeat(4, 1fr) !important; }
+.check--informe .grilla--3 { grid-template-columns: repeat(3, 1fr) !important; }
+.check--informe .grilla--fila { margin: 0; }
+.check--informe .grilla--fila > .celda { border-bottom: var(--linea) !important; }
+.check--informe .grilla-filas > .grilla--fila:last-child > .celda { border-bottom: 0 !important; }
+.check--informe .grilla-filas--roja { margin: 26px 0; }
+.check--informe .celda { min-height: 150px; }
+.opcion__marca {
+  display: inline-block;
+  min-width: 64px;
+  padding: 8px 14px;
+  border: 2px solid var(--negro);
+  border-radius: 4px;
+  font-weight: 700;
+  font-size: 13px;
+  text-align: center;
+}
+.opcion .opcion__marca--si { background: var(--verde); border-color: var(--verde); color: var(--blanco); }
+.opcion .opcion__marca--no { background: var(--rojo-nissan); border-color: var(--rojo-nissan); color: var(--blanco); }
+.opcion .opcion__marca--nc { background: var(--gris-texto); border-color: var(--gris-texto); color: var(--blanco); }
+.respuesta-texto--informe { min-height: 0; height: auto !important; padding: 8px 10px; white-space: pre-wrap; font-weight: 400; }
+.observaciones__texto--informe { min-height: 60px; height: auto; white-space: pre-wrap; }
+.fotos__links { margin: 0; padding-left: 20px; font-size: 11px; word-break: break-all; color: var(--gris-texto); }
 
 @media (prefers-reduced-motion: reduce) {
   .celda, .protocolo__item, .opcion span { transition: none; }

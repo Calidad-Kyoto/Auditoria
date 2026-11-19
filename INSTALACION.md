@@ -8,15 +8,15 @@ de GitHub **Calidad-Kyoto**.
 1. Entrá a Google Sheets y creá una hoja de cálculo nueva.
 2. Ponele de nombre **Posventa – Checks Kyoto**.
 3. No hace falta crear pestañas: el script las arma solo (`Config`, `Check In`, `Check Out`,
-   `Agendamiento`, `General`, `Auditoría de OR`, `Listas` y `Resumen`).
+   `Agendamiento`, `General`, `Auditoría de OR`, `Listas`, `Ajustes` y `Resumen`).
 
 ## 2. Pegar el Apps Script
 
 1. En el Sheet: **Extensiones → Apps Script**.
 2. En el editor, borrá el contenido de `Código.gs` y renombralo a `Hojas.gs` (tres puntitos → Cambiar nombre).
 3. Pegá ahí el contenido de `apps-script/Hojas.gs`.
-4. Con el botón **+ → Secuencia de comandos** creá `Guardar` y `Resumen`, y pegá el contenido de
-   `apps-script/Guardar.gs` y `apps-script/Resumen.gs`.
+4. Con el botón **+ → Secuencia de comandos** creá `Guardar`, `Resumen`, `Indicadores` e `Informes`, y pegá
+   el contenido de los archivos con el mismo nombre de `apps-script/` (son 5 archivos en total).
 5. Guardá (ícono del disquete).
 6. Arriba, en el selector de funciones, elegí **instalar** y tocá **Ejecutar**. Google pide permisos:
    aceptalos con la cuenta de Calidad. Esto crea las hojas y el disparador que actualiza el
