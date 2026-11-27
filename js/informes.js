@@ -5,7 +5,9 @@
   if (typeof module === 'object' && module.exports) module.exports = fabrica();
   else raiz.Informes = fabrica();
 })(this, function () {
-  var TIPOS = [['checkin', 'Check In'], ['checkout', 'Check Out'], ['agendamiento', 'Agendamiento'], ['general', 'General'], ['auditoria', 'Auditoría de OR']];
+  // 'mensual' no es un check: es el informe general del mes de todas las sucursales (Indicadores.htmlInformeMensual).
+  var TIPOS = [['mensual', 'General – informe del mes (todas las sucursales)'], ['checkin', 'Check In'], ['checkout', 'Check Out'],
+    ['agendamiento', 'Agendamiento'], ['general', 'General'], ['auditoria', 'Auditoría de OR']];
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
   // Datos de cabecera de cada informe: [rótulo, encabezado de la columna en el Sheet]
@@ -81,10 +83,10 @@
       '<label class="campo"><span>Mes</span><select id="inf-mes">' + meses.map(function (m) {
         return '<option value="' + esc(m) + '"' + (m === f.mes ? ' selected' : '') + '>' + esc(mayuscula(nombreMes(m))) + '</option>';
       }).join('') + '</select></label>' +
-      '<label class="campo"><span>Sucursal</span><select id="inf-sucursal"><option value="">Todas las sucursales</option>' +
+      (f.tipo === 'mensual' ? '' : '<label class="campo"><span>Sucursal</span><select id="inf-sucursal"><option value="">Todas las sucursales</option>' +
       (sucursales || []).map(function (s) {
         return '<option value="' + esc(s) + '"' + (s === f.sucursal ? ' selected' : '') + '>' + esc(s) + '</option>';
-      }).join('') + '</select></label>' +
+      }).join('') + '</select></label>') +
       '<div class="ind-acciones"><button type="button" id="inf-buscar" class="ind-boton">Actualizar</button></div></div>';
   }
 

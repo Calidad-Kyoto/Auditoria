@@ -208,19 +208,24 @@
       '</ul></div></section>';
   }
 
+  // "Debajo de la meta del 90 %: … Total de registros: N."
+  function fraseGeneral(datos, combinados, sucursal) {
+    var conDatos = combinados.filter(function (c) { return c.pct !== null; });
+    var debajo = conDatos.filter(function (c) { return estado(c.pct) !== 'ok'; });
+    return !conDatos.length
+      ? 'No hay registros en ' + nombreMes(datos.mes) + (sucursal ? ' para ' + sucursal : '') + '.'
+      : (debajo.length
+        ? 'Debajo de la meta del ' + META + ' %: ' + debajo.map(function (c) { return c.hoja + ' (' + c.pct + ' %)'; }).join(', ') + '.'
+        : 'Todos los controles con datos cumplen la meta del ' + META + ' %.') +
+        ' Total de registros: ' + combinados.reduce(function (s, c) { return s + c.n; }, 0) + '.';
+  }
+
   // Todo el contenido (pantalla e informe): resumen general, tarjetas, matriz y un bloque por check.
   function htmlContenido(datos, filtros) {
     var todas = !filtros.sucursal;
     var combinados = datos.checks.map(function (ch) { return combinar(ch, filtros.sucursal); });
     var analisis = combinados.map(function (c) { return analizar(c, datos.mes, datos.mesAnterior); });
-    var conDatos = combinados.filter(function (c) { return c.pct !== null; });
-    var debajo = conDatos.filter(function (c) { return estado(c.pct) !== 'ok'; });
-    var general = !conDatos.length
-      ? 'No hay registros en ' + nombreMes(datos.mes) + (todas ? '' : ' para ' + filtros.sucursal) + '.'
-      : (debajo.length
-        ? 'Debajo de la meta del ' + META + ' %: ' + debajo.map(function (c) { return c.hoja + ' (' + c.pct + ' %)'; }).join(', ') + '.'
-        : 'Todos los controles con datos cumplen la meta del ' + META + ' %.') +
-        ' Total de registros: ' + combinados.reduce(function (s, c) { return s + c.n; }, 0) + '.';
+    var general = fraseGeneral(datos, combinados, filtros.sucursal);
     return '<div class="ind-contenido"><p class="ind-general">' + esc(general) + '</p>' +
       htmlTarjetas(combinados, datos) + (todas ? htmlMatriz(datos) : '') +
       combinados.map(function (c, i) { return htmlCheck(c, analisis[i], datos, todas); }).join('') + '</div>';
@@ -235,9 +240,98 @@
       'Verde ≥ ' + META + ' %, amarillo ' + ALERTA + '–' + (META - 1) + ' %, rojo &lt; ' + ALERTA + ' %</footer></div>';
   }
 
+  // ───────── Informe general del mes (INFORMES → "General – informe del mes") ─────────
+
+  function nombreSucursal(nombre) {
+    return String(nombre || '').replace(/^KYOTO\s+/i, '').toLowerCase().replace(/(^|\s)\S/g, function (c) { return c.toUpperCase(); });
+  }
+  function enLista(xs) {
+    return xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' y ' + xs[xs.length - 1];
+  }
+
+  // Por cada control de una sucursal: % del mes, lo que se cumplió siempre y lo que más se repitió sin cumplir.
+  function resumenSucursal(datos, sucursal) {
+    return datos.checks.map(function (ch) {
+      var s = ch.sucursales.filter(function (x) { return x.nombre === sucursal; })[0];
+      if (!s) return { tipo: ch.tipo, hoja: ch.hoja, n: 0, pct: null, pctAnt: null, bien: [], mal: [] };
+      var conDatos = s.items.filter(function (it) { return it.si + it.no > 0; });
+      return {
+        tipo: ch.tipo, hoja: ch.hoja, n: s.n, pct: s.pct, pctAnt: s.pctAnt,
+        bien: conDatos.filter(function (it) { return it.no === 0; }).map(function (it) { return it.etiqueta; }),
+        mal: conDatos.filter(function (it) { return it.no > 0; })
+          .map(function (it) { return { etiqueta: it.etiqueta, no: it.no, total: it.si + it.no }; })
+          .sort(function (a, b) { return b.no - a.no || b.no / b.total - a.no / a.total || a.etiqueta.localeCompare(b.etiqueta); })
+      };
+    });
+  }
+
+  function analisisSucursal(nombre, filas, mes) {
+    var con = filas.filter(function (f) { return f.n; });
+    var sin = filas.filter(function (f) { return !f.n; });
+    if (!con.length) return nombreSucursal(nombre) + ' no tiene controles cargados en ' + nombreMes(mes) + '.';
+    var cumple = con.filter(function (f) { return estado(f.pct) === 'ok'; });
+    var debajo = con.filter(function (f) { return estado(f.pct) !== 'ok'; });
+    var peores = [];
+    con.forEach(function (f) { f.mal.forEach(function (m) { peores.push({ etiqueta: m.etiqueta, hoja: f.hoja, no: m.no }); }); });
+    peores.sort(function (a, b) { return b.no - a.no; });
+    return nombreSucursal(nombre) + ': ' +
+      (cumple.length ? 'cumplió la meta del ' + META + ' % en ' + enLista(cumple.map(function (f) { return f.hoja + ' (' + f.pct + ' %)'; })) : 'no alcanzó la meta del ' + META + ' % en ningún control') +
+      (debajo.length ? '; quedó por debajo en ' + enLista(debajo.map(function (f) { return f.hoja + ' (' + f.pct + ' %)'; })) : '') + '.' +
+      (sin.length ? ' No se realizó control de ' + enLista(sin.map(function (f) { return f.hoja; })) + '.' : '') +
+      (peores.length ? ' Lo que más se repitió sin cumplir: ' + enLista(peores.slice(0, 3).map(function (p) {
+        return p.etiqueta + ' (' + p.hoja + ', ' + p.no + (p.no === 1 ? ' vez' : ' veces') + ')';
+      })) + '.' : ' No hubo incumplimientos.');
+  }
+
+  var MAX_MAL = 5;   // ítems "a mejorar" por control
+  var MAX_BIEN = 8;  // ítems "se cumplió siempre" por control (el resto se resume)
+
+  function htmlControlMensual(f, mes) {
+    var cab = '<div class="mensual__cab"><b>' + esc(f.hoja) + '</b>' + (f.n ? chip(f.pct) + '<small>' + f.n + (f.n === 1 ? ' registro' : ' registros') + '</small>' : '') + '</div>';
+    if (!f.n) {
+      return '<div class="mensual__control mensual__control--sin">' + cab + '<p class="mensual__sin">No se realizó control en ' + esc(nombreMes(mes)) + '.</p></div>';
+    }
+    var mal = f.mal.length
+      ? '<ul>' + f.mal.slice(0, MAX_MAL).map(function (m) {
+        return '<li><b>' + esc(m.etiqueta) + '</b>: no se cumplió ' + m.no + ' de ' + m.total + (m.total === 1 ? ' vez' : ' veces') + '</li>';
+      }).join('') + (f.mal.length > MAX_MAL ? '<li class="mensual__mas">y ' + (f.mal.length - MAX_MAL) + ' ítems más con algún incumplimiento</li>' : '') + '</ul>'
+      : '<p>Sin incumplimientos.</p>';
+    var bien = f.bien.length
+      ? '<p>' + esc(f.bien.slice(0, MAX_BIEN).join(' · ')) + (f.bien.length > MAX_BIEN ? ' <span class="mensual__mas">y ' + (f.bien.length - MAX_BIEN) + ' más</span>' : '') + '</p>'
+      : '<p>Ningún ítem se cumplió en todos los casos.</p>';
+    return '<div class="mensual__control mensual__control--' + estado(f.pct) + '">' + cab +
+      '<div class="mensual__cols"><div class="mensual__mal"><h4>✖ Lo que más se repitió sin cumplir</h4>' + mal + '</div>' +
+      '<div class="mensual__bien"><h4>✔ Se cumplió siempre (' + f.bien.length + ')</h4>' + bien + '</div></div></div>';
+  }
+
+  // Informe general del mes para mandar por correo: indicadores de todas las sucursales y una página por sucursal.
+  function htmlInformeMensual(datos, sucursalesConfig, emitido) {
+    var combinados = datos.checks.map(function (ch) { return combinar(ch, ''); });
+    var sucursales = (sucursalesConfig || []).slice();
+    sucursalesDe(datos).forEach(function (s) { if (sucursales.indexOf(s) < 0) sucursales.push(s); });
+    var titulo = 'Informe de ' + nombreMes(datos.mes);
+    return '<div class="mensual">' +
+      '<header class="informe__cabecera"><img class="informe__logo" src="img/logo-nissan-kyoto.png" alt="Nissan Kyoto">' +
+      '<div class="informe__titulos"><h1>' + esc(titulo) + '</h1><p>Posventa · Kyoto Automotores' + (emitido ? ' · Emitido ' + esc(horaLocal(emitido)) : '') + '</p></div></header>' +
+      '<p class="mensual__intro">Se presenta el siguiente informe con los siguientes indicadores.</p>' +
+      '<h2 class="mensual__titulo">Indicadores de todas las sucursales</h2>' +
+      '<p class="ind-general">' + esc(fraseGeneral(datos, combinados, '')) + '</p>' +
+      htmlTarjetas(combinados, datos) + htmlMatriz(datos) +
+      '<p class="mensual__ref">Meta: ' + META + ' % de SI. Verde ≥ ' + META + ' %, amarillo ' + ALERTA + '–' + (META - 1) + ' %, rojo &lt; ' + ALERTA + ' %.</p>' +
+      sucursales.map(function (s) {
+        var filas = resumenSucursal(datos, s);
+        // título y resumen juntos (el PDF no los separa); las sucursales siguen una detrás de otra para que pese poco
+        return '<section class="mensual__sucursal"><div class="mensual__encabezado">' +
+          '<h2 class="mensual__titulo">Sucursal ' + esc(nombreSucursal(s)) + '</h2>' +
+          '<p class="mensual__analisis">' + esc(analisisSucursal(s, filas, datos.mes)) + '</p></div>' +
+          filas.map(function (f) { return htmlControlMensual(f, datos.mes); }).join('') + '</section>';
+      }).join('') + '</div>';
+  }
+
   return {
     META: META, ALERTA: ALERTA, esc: esc, nombreMes: nombreMes, porcentaje: porcentaje, estado: estado,
     combinar: combinar, analizar: analizar, sucursalesDe: sucursalesDe,
-    htmlControles: htmlControles, htmlContenido: htmlContenido, htmlInforme: htmlInforme
+    htmlControles: htmlControles, htmlContenido: htmlContenido, htmlInforme: htmlInforme,
+    nombreSucursal: nombreSucursal, resumenSucursal: resumenSucursal, analisisSucursal: analisisSucursal, htmlInformeMensual: htmlInformeMensual
   };
 });

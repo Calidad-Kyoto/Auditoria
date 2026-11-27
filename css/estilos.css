@@ -774,6 +774,51 @@ span.casillero--si { background-image: none; color: var(--blanco); font-size: 20
 .observaciones__texto--informe { min-height: 60px; height: auto; white-space: pre-wrap; }
 .fotos__links { margin: 0; padding-left: 20px; font-size: 11px; word-break: break-all; color: var(--gris-texto); }
 
+/* ───────── Informe general del mes (INFORMES → General) ───────── */
+
+.mensual { width: 100%; box-sizing: border-box; padding: 0 2px; background: var(--blanco); color: var(--negro); }
+.mensual .informe__logo { width: 190px; }
+.mensual .informe__titulos h1 { font-size: 26px; }
+.mensual__intro { margin: 0 0 14px; font-size: 16px; }
+.mensual__titulo {
+  margin: 18px 0 10px;
+  padding: 8px 12px;
+  background: var(--negro);
+  color: var(--blanco);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: .03em;
+}
+.mensual .ind-general { font-size: 14px; }
+.mensual .ind-tarjetas { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.mensual .ind-tarjeta { padding: 8px 10px; border-left-width: 6px; }
+.mensual .ind-tarjeta__titulo { font-size: 12px; }
+.mensual .ind-tarjeta__pct { font-size: 24px; }
+.mensual .ind-tarjeta__det { font-size: 11px; }
+.mensual .ind-matriz { font-size: 12px; }
+.mensual .ind-matriz th, .mensual .ind-matriz td { padding: 5px 6px; }
+.mensual .ind-chip { min-width: 40px; font-size: 11px; padding: 1px 5px; }
+.mensual__ref { margin: 0; font-size: 11px; color: var(--gris-texto); }
+.mensual__analisis { margin: 0 0 12px; padding: 10px 12px; border-left: 4px solid var(--rojo-nissan); background: var(--gris-claro); font-size: 14px; font-weight: 700; line-height: 1.45; }
+.mensual__control { margin-bottom: 10px; padding: 8px 10px; border: 1px solid var(--gris-borde); border-left: 6px solid var(--gris-texto); border-radius: 4px; }
+.mensual__control--ok { border-left-color: var(--verde); }
+.mensual__control--alerta { border-left-color: var(--info-borde); }
+.mensual__control--mal { border-left-color: var(--rojo-nissan); }
+.mensual__cab { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 15px; }
+.mensual__cab b { font-weight: 700; }
+.mensual__cab small { color: var(--gris-texto); font-size: 12px; }
+.mensual__sin { margin: 0; color: var(--gris-texto); font-style: italic; }
+.mensual__cols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; }
+.mensual__cols h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+.mensual__mal h4 { color: var(--rojo-nissan); }
+.mensual__bien h4 { color: var(--verde); }
+.mensual__cols ul { margin: 0; padding-left: 16px; }
+.mensual__cols li, .mensual__cols p { margin: 0 0 2px; font-size: 12px; line-height: 1.4; }
+.mensual__mas { color: var(--gris-texto); font-style: italic; }
+/* vista previa en pantalla: separación entre lo que en el PDF son páginas */
+.mensual-vista { max-width: 760px; padding: 16px; border: 1px solid var(--gris-borde); border-radius: 6px; background: var(--blanco); }
+.mensual__sucursal { margin-top: 22px; }
+
 @media (prefers-reduced-motion: reduce) {
   .celda, .protocolo__item, .opcion span { transition: none; }
   .confirmacion { animation: none; }

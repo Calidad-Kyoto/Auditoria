@@ -315,6 +315,7 @@
   $app.addEventListener('click', function (ev) {
     if (ev.target.id === 'ind-actualizar') { cargarIndicadores(); return; }
     if (ev.target.id === 'inf-buscar') { cargarRegistros(); return; }
+    if (ev.target.id === 'inf-mensual-pdf') { descargarMensual(ev.target); return; }
     if (ev.target.id === 'inf-descargar') {
       var regs = Informes.filtrar(estado.inf.datos && estado.inf.datos.registros, estado.inf.sucursal);
       descargarInformes(regs.filter(function (r) { return estado.inf.sel[r.id]; }), ev.target);
@@ -505,6 +506,17 @@
       if (s && sucursales.indexOf(s) < 0) sucursales.push(s);
     });
     var filtros = { tipo: inf.tipo, mes: inf.mes, sucursal: inf.sucursal };
+    if (inf.tipo === 'mensual') {
+      $app.innerHTML = '<div class="hoja hoja--indicadores">' + titulo +
+        '<p class="check__intro">Informe general del mes para enviar por correo: los indicadores de todas las sucursales y una página por sucursal con lo que se cumplió y lo que más se repitió sin cumplir.</p>' +
+        Informes.htmlControles(filtros, inf.datos, []) +
+        (inf.datos
+          ? '<div class="inf-barra"><button type="button" id="inf-mensual-pdf" class="ind-boton ind-boton--rojo">Descargar informe general (PDF)</button>' +
+            '<span class="inf-ayuda">Abajo, la vista previa de lo que va a tener el PDF.</span></div>' +
+            '<div class="mensual-vista">' + Indicadores.htmlInformeMensual(inf.datos, sucursalesConfig()) + '</div>'
+          : '<p class="ind-nada">Cargando indicadores del mes…</p>') + '</div>';
+      return;
+    }
     $app.innerHTML = '<div class="hoja hoja--indicadores">' + titulo +
       '<p class="check__intro">Elegí el tipo de check y el mes. Podés bajar un informe con su botón PDF, o tildar varios y descargarlos juntos.</p>' +
       Informes.htmlControles(filtros, inf.datos, sucursales.sort()) + Informes.htmlLista(inf.datos, filtros, inf.sel, CATALOGO) + '</div>';
@@ -516,7 +528,10 @@
     if (sinEndpoint || cargandoInf || (estado.ind.pideClave && !leerClaveInd())) return;
     cargandoInf = true;
     var pedido = { tipo: inf.tipo, mes: inf.mes || mesActual() };
-    enviar({ accion: 'registros', tipo: pedido.tipo, mes: pedido.mes, clave: leerClaveInd() }).then(function (r) {
+    // el informe general del mes usa el mismo resumen que INDICADORES
+    var accion = pedido.tipo === 'mensual' ? { accion: 'indicadores', mes: pedido.mes, clave: leerClaveInd() }
+      : { accion: 'registros', tipo: pedido.tipo, mes: pedido.mes, clave: leerClaveInd() };
+    enviar(accion).then(function (r) {
       cargandoInf = false;
       if (inf.tipo !== pedido.tipo) return; // cambiaron el tipo mientras se cargaba
       if (r && r.ok) {
@@ -525,7 +540,7 @@
         inf.datos = r;
         inf.mes = r.mes;
         var ids = {};
-        r.registros.forEach(function (x) { ids[x.id] = true; });
+        (r.registros || []).forEach(function (x) { ids[x.id] = true; });
         Object.keys(inf.sel).forEach(function (id) { if (!ids[id]) delete inf.sel[id]; });
       } else {
         var error = (r && r.error) || 'respuesta inválida';
@@ -544,6 +559,66 @@
     }, function () {
       cargandoInf = false;
       aviso('ind', htmlAviso('error', 'Sin conexión: no se pudieron leer los checks guardados.', 'reintentar-inf', 'Reintentar'));
+    });
+  }
+
+  function sucursalesConfig() {
+    return (estado.sucursales || []).map(function (s) { return s.nombre; });
+  }
+
+  function logoDataUrl() {
+    return fetch('img/logo-nissan-kyoto.png').then(function (r) { return r.blob(); }).then(function (b) {
+      return new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { ok(fr.result); }; fr.readAsDataURL(b); });
+    }).catch(function () { return null; });
+  }
+
+  // Pie de página en cada hoja del PDF: línea roja, logo, texto y número de página.
+  function agregarPie(pdf, texto, logo) {
+    var n = pdf.internal.getNumberOfPages();
+    var ancho = pdf.internal.pageSize.getWidth();
+    var alto = pdf.internal.pageSize.getHeight();
+    for (var i = 1; i <= n; i++) {
+      pdf.setPage(i);
+      pdf.setDrawColor(195, 0, 47);
+      pdf.setLineWidth(0.5);
+      pdf.line(8, alto - 12, ancho - 8, alto - 12);
+      if (logo) pdf.addImage(logo, 'PNG', 8, alto - 10.5, 20, 7);
+      pdf.setFontSize(8);
+      pdf.setTextColor(90, 86, 87);
+      pdf.text(texto, logo ? 31 : 8, alto - 6);
+      pdf.text('Página ' + i + ' de ' + n, ancho - 8, alto - 6, { align: 'right' });
+    }
+  }
+
+  function descargarMensual(boton) {
+    var datos = estado.inf.datos;
+    if (!datos || !datos.checks) return;
+    boton.disabled = true;
+    boton.textContent = 'Generando PDF…';
+    var caja = document.createElement('div');
+    caja.className = 'informe-caja informe-caja--vertical';
+    caja.innerHTML = Indicadores.htmlInformeMensual(datos, sucursalesConfig(), new Date().toISOString());
+    document.body.appendChild(caja);
+    var titulo = 'Informe de ' + Indicadores.nombreMes(datos.mes);
+    Promise.all([cargarGeneradorPdf(), esperarImagenes(caja), logoDataUrl()]).then(function (r) {
+      return r[0]().set({
+        margin: [8, 8, 16, 8],
+        filename: 'Informe general Posventa Kyoto - ' + Indicadores.nombreMes(datos.mes) + '.pdf',
+        image: { type: 'jpeg', quality: 0.8 }, // liviano para mandarlo por correo
+        html2canvas: { scale: 1.5, backgroundColor: '#ffffff', useCORS: true },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['.ind-tarjetas', 'tr', '.mensual__control', '.mensual__encabezado', '.informe__cabecera'] }
+      }).from(caja.firstChild).toPdf().get('pdf').then(function (pdf) {
+        agregarPie(pdf, 'Kyoto Automotores · Concesionario Oficial Nissan · Posventa · ' + titulo, r[2]);
+      }).save();
+    }).then(function () {
+      aviso('ind', null);
+    }, function () {
+      aviso('ind', htmlAviso('error', 'No se pudo generar el PDF (¿sin conexión?). Probá de nuevo con señal.'));
+    }).then(function () {
+      if (caja.parentNode) caja.parentNode.removeChild(caja);
+      boton.disabled = false;
+      boton.textContent = 'Descargar informe general (PDF)';
     });
   }
 
