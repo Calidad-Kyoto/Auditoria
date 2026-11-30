@@ -1,1 +1,1 @@
-window.POSVENTA_CONFIG = { ENDPOINT: 'https://script.google.com/macros/s/AKfycbz3wA9dbE4bEJwE8oUs-9zPvhlWSKZ156-_6W4ZfAnMdgn66B8oWBZUacRTD9G81-_cjw/exec' };
+window.POSVENTA_CONFIG = { ENDPOINT: 'https://script.google.com/macros/s/AKfycbweIUqT84eHW_vCedeBLQ981udeJPsaOqqMkj948YuJbCTEoV36MTaztfha3D2vR-s6Kg/exec' };
