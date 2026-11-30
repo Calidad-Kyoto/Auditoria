@@ -162,10 +162,11 @@ function guardarCheck_(p) {
     p.items.forEach(function (it, i) { fila[enc.indexOf(it.etiqueta)] = valores[i]; });
     if (filaEditar) {
       hoja.getRange(filaEditar, 1, 1, fila.length).setValues([fila]);
-      return { ok: true, duplicado: false, editado: true, fila: filaEditar };
+      return { ok: true, duplicado: false, editado: true, fila: filaEditar, audio: audio || undefined };
     }
     hoja.appendRow(fila);
-    return { ok: true, duplicado: false, fila: hoja.getLastRow() };
+    // `audio` confirma a la página que el audio quedó guardado (un script viejo no lo devuelve)
+    return { ok: true, duplicado: false, fila: hoja.getLastRow(), audio: audio || undefined };
   } finally {
     lock.releaseLock();
   }

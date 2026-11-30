@@ -912,7 +912,12 @@
       // Con fotos o audio puede no entrar en la memoria de la tablet: se manda directo y, sin conexión, no se pierde lo cargado.
       enviar(payload).then(function (r) {
         listo();
-        if (r && r.ok) {
+        // un Apps Script sin la parte de audio/edición responde ok pero no confirma lo nuevo
+        var faltaScript = r && r.ok && ((payload.editar && !r.editado) || (payload.audio && !r.audio));
+        if (faltaScript) {
+          aviso('rechazo', htmlAviso('error', (payload.editar ? 'La edición' : 'El audio') + ' no se guardó: el Apps Script está desactualizado. ' +
+            'Pegá Hojas.gs y Guardar.gs nuevos y publicá una Nueva versión.'));
+        } else if (r && r.ok) {
           if (tipo === 'agendamiento') { estado.visor.datos = null; estado.visor.error = ''; }
           mostrarConfirmacion(false, CATALOGO[tipo].hoja, Logica.porcentaje(payload.items), !!payload.editar);
         } else aviso('rechazo', htmlAviso('error', 'El Sheet rechazó el envío: ' + Vista.esc((r && r.error) || 'respuesta inválida') + '.'));

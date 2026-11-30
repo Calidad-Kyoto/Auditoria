@@ -36,7 +36,9 @@ test('el audio se guarda en la carpeta de Drive y el link queda en la columna Au
   const { ctx, planilla, drive } = cargarCodigo();
   const p = L.construirPayload('agendamiento', DATOS, { ag_saludo: true }, CATALOGO, 'envio-ag-a1', new Date('2026-11-28T15:00:00Z'));
   p.audio = AUDIO;
-  assert.strictEqual(post(ctx, p).ok, true);
+  const r = post(ctx, p);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.audio, 'https://drive.google.com/file/d/archivo-1/view');
   const { v } = hoja(planilla);
   assert.match(v(1, 'Audio'), /^https:\/\/drive\.google\.com\/file\/d\/archivo-1\/view$/);
   assert.deepStrictEqual(drive.carpetas.map((c) => c.nombre), ['Agendamiento – audios']);
@@ -64,7 +66,8 @@ test('editar: misma fila, misma fecha de carga, sin duplicar, y el audio se agre
   const ed = L.construirPayload('agendamiento', DATOS, { ag_saludo: true, ag_recall: true }, CATALOGO, 'otro-id-0001', new Date('2026-11-29T18:00:00Z'));
   Object.assign(ed, { idEnvio: 'envio-ag-e1', editar: true, audio: AUDIO });
   const r = post(ctx, ed);
-  assert.deepStrictEqual(r, { ok: true, duplicado: false, editado: true, fila: 2 });
+  assert.strictEqual(r.ok && r.editado && r.fila, 2);
+  assert.ok(r.audio.startsWith('https://'), 'confirma el audio guardado');
   assert.strictEqual(h.getLastRow(), 2, 'no agrega otra fila');
   assert.strictEqual(v(1, 'Fecha/Hora').getTime(), fechaCarga, 'conserva la fecha de carga');
   assert.ok(v(1, 'Última edición') instanceof Date);
