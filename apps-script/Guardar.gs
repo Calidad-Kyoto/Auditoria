@@ -1,5 +1,6 @@
 /**
- * Kyoto Posventa — Guardar.gs: POST que agrega un check a su hoja.
+ * Kyoto Posventa — Guardar.gs: POST que agrega un check a su hoja (o, con editar: true, corrige el check
+ * que tiene ese idEnvio). Fotos y audio van a carpetas de Drive y en la hoja queda el link.
  */
 
 function doPost(e) {
@@ -43,6 +44,11 @@ function validar_(p) {
   if (d.observaciones !== undefined && String(d.observaciones).length > MAX_OBSERVACIONES) {
     throw new Error('las observaciones superan los ' + MAX_OBSERVACIONES + ' caracteres');
   }
+  if (p.audio !== undefined) {
+    var a = p.audio;
+    if (!a || !/^audio\//.test(String(a.tipo)) || typeof a.datos !== 'string' || !a.datos) throw new Error('audio inválido');
+    if (a.datos.length > MAX_AUDIO_BASE64) throw new Error('el audio supera los 20 MB');
+  }
   if (p.fotos !== undefined) {
     if (!Array.isArray(p.fotos) || p.fotos.length > MAX_FOTOS) throw new Error('se pueden adjuntar hasta ' + MAX_FOTOS + ' fotos');
     p.fotos.forEach(function (f) {
@@ -53,17 +59,33 @@ function validar_(p) {
   }
 }
 
+// Carpeta de Drive guardada en las propiedades del script (la crea la primera vez).
+function carpeta_(propiedad, nombre) {
+  var props = PropertiesService.getScriptProperties();
+  var carpeta = null;
+  var id = props.getProperty(propiedad);
+  if (id) { try { carpeta = DriveApp.getFolderById(id); } catch (e) { carpeta = null; } }
+  if (!carpeta) {
+    carpeta = DriveApp.createFolder(nombre);
+    props.setProperty(propiedad, carpeta.getId());
+  }
+  return carpeta;
+}
+
+// Guarda el audio de la llamada (Agendamiento) en Drive y devuelve el link.
+function guardarAudio_(p) {
+  if (!p.audio) return '';
+  var carpeta = carpeta_('CARPETA_AUDIOS_ID', CARPETA_AUDIOS);
+  var ext = (String(p.audio.nombre || '').match(/\.[\w]{1,5}$/) || [''])[0];
+  var nombre = 'Agendamiento ' + String(p.datos.cliente || '').replace(/[\\/:*?"<>|]/g, '-') + ' ' + String(p.creado || '').slice(0, 10) + ext;
+  var blob = Utilities.newBlob(Utilities.base64Decode(p.audio.datos), p.audio.tipo, nombre);
+  return carpeta.createFile(blob).getUrl();
+}
+
 // Guarda las fotos en una carpeta de Drive (la crea la primera vez) y devuelve sus links.
 function guardarFotos_(p) {
   if (!p.fotos || !p.fotos.length) return '';
-  var props = PropertiesService.getScriptProperties();
-  var carpeta = null;
-  var id = props.getProperty('CARPETA_FOTOS_ID');
-  if (id) { try { carpeta = DriveApp.getFolderById(id); } catch (e) { carpeta = null; } }
-  if (!carpeta) {
-    carpeta = DriveApp.createFolder(CARPETA_FOTOS);
-    props.setProperty('CARPETA_FOTOS_ID', carpeta.getId());
-  }
+  var carpeta = carpeta_('CARPETA_FOTOS_ID', CARPETA_FOTOS);
   var base = 'OR ' + String(p.datos.or || '').replace(/[^\w-]/g, '') + ' ' + String(p.creado || '').slice(0, 10);
   return p.fotos.map(function (f, i) {
     var ext = f.tipo === 'image/png' ? '.png' : '.jpg';
@@ -93,12 +115,17 @@ function guardarCheck_(p) {
     var enc = encabezados_(hoja);
 
     var colId = enc.indexOf(COL_ID);
+    var filaEditar = 0;
     if (hoja.getLastRow() > 1) {
       var ids = hoja.getRange(2, colId + 1, hoja.getLastRow() - 1, 1).getValues();
       for (var i = 0; i < ids.length; i++) {
-        if (String(ids[i][0]) === p.idEnvio) return { ok: true, duplicado: true, fila: i + 2 };
+        if (String(ids[i][0]) !== p.idEnvio) continue;
+        if (!p.editar) return { ok: true, duplicado: true, fila: i + 2 };
+        filaEditar = i + 2;
+        break;
       }
     }
+    if (p.editar && !filaEditar) throw new Error('no se encontró el check a editar');
 
     // Columnas que faltan en una hoja ya creada: campos fijos agregados después (al final) e ítems nuevos.
     var nuevas = FIJAS[p.tipo].concat(p.items.map(function (it) { return it.etiqueta; }))
@@ -113,20 +140,30 @@ function guardarCheck_(p) {
     var puntuables = p.items.filter(puntuable_);
     var okCount = puntuables.filter(function (it) { return valorDe_(it) === 'SI'; }).length;
     var aplicables = puntuables.length;
+    // Al editar se parte de la fila guardada: se conservan la fecha de carga, las columnas que el envío no trae
+    // y el audio / las fotos si no se mandan nuevos.
+    var anterior = filaEditar ? hoja.getRange(filaEditar, 1, 1, enc.length).getValues()[0] : null;
     var fotos = guardarFotos_(p);
+    var audio = guardarAudio_(p);
     var fecha = new Date(p.creado);
     if (isNaN(fecha.getTime())) fecha = new Date();
-    var fila = enc.map(function (h) {
-      if (h === 'Fecha/Hora') return fecha;
+    var fila = enc.map(function (h, c) {
+      if (h === 'Fecha/Hora') return anterior ? anterior[c] : fecha;
       if (h === '% Cumplimiento') return aplicables ? Math.round(okCount * 100 / aplicables) : '';
       if (h === 'Ítems OK') return okCount;
       if (h === 'Ítems totales') return aplicables;
       if (h === COL_ID) return p.idEnvio;
-      if (h === 'Fotos') return fotos;
+      if (h === 'Fotos') return fotos || (anterior ? anterior[c] : '');
+      if (h === 'Audio') return audio || (anterior ? anterior[c] : '');
+      if (h === 'Última edición') return anterior ? new Date() : '';
       if (CAMPOS[h]) return String(p.datos[CAMPOS[h]] || '').trim();
-      return '';
+      return anterior ? anterior[c] : '';
     });
     p.items.forEach(function (it, i) { fila[enc.indexOf(it.etiqueta)] = valores[i]; });
+    if (filaEditar) {
+      hoja.getRange(filaEditar, 1, 1, fila.length).setValues([fila]);
+      return { ok: true, duplicado: false, editado: true, fila: filaEditar };
+    }
     hoja.appendRow(fila);
     return { ok: true, duplicado: false, fila: hoja.getLastRow() };
   } finally {

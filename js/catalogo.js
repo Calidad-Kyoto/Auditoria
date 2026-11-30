@@ -114,6 +114,7 @@
       titulo: 'AGENDAMIENTO',
       hoja: 'Agendamiento',
       observaciones: true,
+      audio: { ayuda: 'Subí la grabación de la llamada (mp3, m4a, ogg, wav…), hasta 20 MB.', maxMb: 20 },
       secciones: [
         {
           id: 'protocolo-inicio', tipo: 'protocolo-inicio', items: [

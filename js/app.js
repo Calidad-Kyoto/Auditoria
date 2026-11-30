@@ -29,8 +29,11 @@
 
   var estado = { tipo: 'checkin', sucursales: null, listas: {}, porTipo: {},
     ind: { datos: null, firma: '', mes: '', sucursal: '', error: '', pideClave: false },
-    inf: { tipo: 'checkin', mes: '', sucursal: '', datos: null, sel: {} } };
-  TIPOS.forEach(function (t) { estado.porTipo[t] = { datos: {}, marcados: {}, fotos: [] }; });
+    inf: { tipo: 'checkin', mes: '', sucursal: '', datos: null, sel: {} },
+    visor: { mes: '', datos: null, sinAudio: false, error: '' } };
+  // audio: grabación elegida para subir (Agendamiento) · editando: check guardado que se está corrigiendo
+  TIPOS.forEach(function (t) { estado.porTipo[t] = { datos: {}, marcados: {}, fotos: [], audio: null, editando: null }; });
+  Informes.usarCatalogo(CATALOGO);
 
   // ───────── localStorage (siempre con try/catch) ─────────
 
@@ -44,7 +47,7 @@
   // ───────── Avisos ─────────
 
   var avisos = {};
-  var ORDEN_AVISOS = ['endpoint', 'config', 'validacion', 'rechazo', 'pendientes', 'ind'];
+  var ORDEN_AVISOS = ['endpoint', 'config', 'edicion', 'validacion', 'rechazo', 'pendientes', 'ind'];
   function aviso(clave, html) {
     if (html) avisos[clave] = html; else delete avisos[clave];
     $avisos.innerHTML = ORDEN_AVISOS.filter(function (k) { return avisos[k]; }).map(function (k) { return avisos[k]; }).join('');
@@ -135,7 +138,8 @@
     precargarUltimo(e.datos);
     if (!sucursales.some(function (s) { return s.nombre === e.datos.sucursal; })) { e.datos.sucursal = ''; e.datos.asesor = ''; }
 
-    $app.innerHTML = '<div class="hoja hoja--' + tipo + '">' + Vista.htmlDatos(tipo, sucursales, estado.listas) + Vista.htmlCheck(tipo, CATALOGO) + '</div>';
+    $app.innerHTML = '<div class="hoja hoja--' + tipo + '">' + Vista.htmlDatos(tipo, sucursales, estado.listas) + Vista.htmlCheck(tipo, CATALOGO) + '</div>' +
+      (tipo === 'agendamiento' ? '<section class="hoja visor" id="visor"></section>' : '');
 
     var selSucursal = $app.querySelector('select[name="sucursal"]');
     var selAsesor = $app.querySelector('select[name="asesor"]'); // no existe en Auditoría de OR
@@ -163,6 +167,7 @@
       t.value = e.marcados[t.getAttribute('data-item')] || '';
     });
     dibujarFotos();
+    dibujarAudio();
 
     Array.prototype.forEach.call($app.querySelectorAll('.respuesta'), function (r) {
       r.checked = e.marcados[r.getAttribute('data-item')] === r.value;
@@ -177,8 +182,119 @@
       marcarCelda(c);
     });
 
-    $guardar.textContent = TEXTO_BOTON[tipo];
+    $guardar.textContent = e.editando ? 'GUARDAR CAMBIOS' : TEXTO_BOTON[tipo];
+    aviso('edicion', e.editando ? htmlAviso('info', 'Estás editando el agendamiento de <b>' + Vista.esc(e.editando.cliente || '—') +
+      '</b> cargado el ' + Vista.esc(Informes.fechaLinda(e.editando.fecha)) + '. Al guardar se actualiza esa misma fila.', 'cancelar-edicion', 'Cancelar edición') : null);
     actualizarProgreso();
+    if (tipo === 'agendamiento') {
+      dibujarVisor();
+      if (!estado.visor.datos && !estado.visor.error) cargarVisor();
+    }
+  }
+
+  // ───────── Audio de la llamada y visor de agendamientos ─────────
+
+  var TIPOS_AUDIO = { mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', opus: 'audio/ogg',
+    oga: 'audio/ogg', wav: 'audio/wav', amr: 'audio/amr', '3gp': 'audio/3gpp', webm: 'audio/webm', wma: 'audio/x-ms-wma' };
+
+  function dibujarAudio() {
+    var caja = $app.querySelector('.audio__elegido');
+    if (!caja) return;
+    var e = estado.porTipo[estado.tipo];
+    if (e.audio) {
+      caja.innerHTML = '<div class="audio__item"><span class="audio__nombre">🎧 ' + Vista.esc(e.audio.nombre) + ' · ' + (e.audio.tamano / 1048576).toFixed(1) + ' MB</span>' +
+        '<audio controls preload="metadata" src="' + e.audio.url + '"></audio>' +
+        '<button type="button" class="ind-boton" data-quitar-audio="1">Quitar</button></div>';
+    } else if (e.editando && /^https:\/\//.test(e.editando.audio || '')) {
+      caja.innerHTML = '<p class="audio__actual">Este agendamiento ya tiene audio: <a href="' + Vista.esc(e.editando.audio) +
+        '" target="_blank" rel="noopener">escuchar</a>. Si elegís otro, lo reemplaza.</p>';
+    } else {
+      caja.innerHTML = e.editando ? '<p class="audio__actual audio__actual--falta">Este agendamiento todavía no tiene audio.</p>' : '';
+    }
+  }
+
+  function quitarAudio(e) {
+    if (e.audio && e.audio.url) URL.revokeObjectURL(e.audio.url);
+    e.audio = null;
+  }
+
+  function elegirAudio(e, archivo) {
+    if (!archivo) return;
+    var max = CATALOGO.agendamiento.audio.maxMb;
+    if (archivo.size > max * 1048576) {
+      aviso('validacion', htmlAviso('error', 'El audio pesa ' + (archivo.size / 1048576).toFixed(1) + ' MB: el máximo es ' + max + ' MB.'));
+      return;
+    }
+    var ext = (archivo.name.split('.').pop() || '').toLowerCase();
+    var tipo = /^audio\//.test(archivo.type) ? archivo.type : TIPOS_AUDIO[ext];
+    if (!tipo) {
+      aviso('validacion', htmlAviso('error', '«' + Vista.esc(archivo.name) + '» no parece un audio. Elegí un archivo mp3, m4a, ogg, opus, wav o aac.'));
+      return;
+    }
+    var lector = new FileReader();
+    lector.onload = function () {
+      quitarAudio(e);
+      e.audio = { nombre: archivo.name, tipo: tipo, datos: String(lector.result).split(',')[1], tamano: archivo.size, url: URL.createObjectURL(archivo) };
+      aviso('validacion', null);
+      dibujarAudio();
+    };
+    lector.onerror = function () { aviso('validacion', htmlAviso('error', 'No se pudo leer el audio.')); };
+    lector.readAsDataURL(archivo);
+  }
+
+  function dibujarVisor() {
+    var caja = document.getElementById('visor');
+    if (!caja) return;
+    var e = estado.porTipo.agendamiento;
+    if (!estado.visor.mes) estado.visor.mes = mesActual();
+    caja.innerHTML = Informes.htmlVisor(estado.visor, e.editando && e.editando.id);
+  }
+
+  var cargandoVisor = false;
+  function cargarVisor() {
+    var v = estado.visor;
+    if (sinEndpoint || cargandoVisor) return;
+    cargandoVisor = true;
+    if (!v.mes) v.mes = mesActual();
+    var mes = v.mes;
+    enviar({ accion: 'registros', tipo: 'agendamiento', mes: mes, clave: leerClaveInd() }).then(function (r) {
+      cargandoVisor = false;
+      if (r && r.ok) { v.datos = r; v.mes = r.mes; v.error = ''; }
+      else {
+        var error = (r && r.error) || 'respuesta inválida';
+        v.error = error === 'clave incorrecta' ? 'Para ver la lista hace falta la clave: ingresala en la solapa INDICADORES.'
+          : error === 'accion desconocida' ? 'El Apps Script todavía no tiene la parte de informes: pegá Informes.gs y publicá una nueva versión.'
+          : 'No se pudo leer la lista: ' + error + '.';
+      }
+      if (estado.tipo === 'agendamiento') dibujarVisor();
+    }, function () {
+      cargandoVisor = false;
+      v.error = 'Sin conexión: no se pudo leer la lista de agendamientos.';
+      if (estado.tipo === 'agendamiento') dibujarVisor();
+    });
+  }
+
+  function editarAgendamiento(id) {
+    var reg = ((estado.visor.datos && estado.visor.datos.registros) || []).filter(function (r) { return r.id === id; })[0];
+    if (!reg) return;
+    var e = estado.porTipo.agendamiento;
+    quitarAudio(e);
+    e.datos = Logica.datosDesdeValores(reg.valores);
+    e.marcados = Logica.marcadosDesdeValores('agendamiento', reg.valores, CATALOGO);
+    e.editando = { id: reg.id, fecha: reg.fecha, cliente: reg.valores['Cliente'] || '', audio: String(reg.valores['Audio'] || '').trim() };
+    aviso('validacion', null);
+    aviso('rechazo', null);
+    dibujar();
+    window.scrollTo(0, 0);
+  }
+
+  // Deja el agendamiento listo para cargar otro (conserva sucursal y asesor).
+  function limpiarCheck(e) {
+    e.marcados = {};
+    e.fotos = [];
+    quitarAudio(e);
+    e.editando = null;
+    CAMPOS_LIBRES.forEach(function (k) { delete e.datos[k]; });
   }
 
   function marcarCelda(casillero) {
@@ -273,6 +389,13 @@
       actualizarProgreso();
       return;
     }
+    if (el.id === 'visor-mes') { estado.visor.mes = el.value; estado.visor.datos = null; estado.visor.error = ''; dibujarVisor(); cargarVisor(); return; }
+    if (el.id === 'visor-sin-audio') { estado.visor.sinAudio = el.checked; dibujarVisor(); return; }
+    if (el.classList.contains('audio__input')) {
+      elegirAudio(e, el.files && el.files[0]);
+      el.value = '';
+      return;
+    }
     if (el.classList.contains('fotos__input')) {
       var max = CATALOGO[estado.tipo].fotos.max;
       var archivos = Array.prototype.slice.call(el.files || [], 0, Math.max(0, max - e.fotos.length));
@@ -327,6 +450,10 @@
       return;
     }
     if (ev.target.id === 'ind-pdf') { descargarPdf(); return; }
+    if (ev.target.id === 'visor-actualizar') { estado.visor.error = ''; cargarVisor(); return; }
+    var idEditar = ev.target.getAttribute && ev.target.getAttribute('data-editar');
+    if (idEditar) { editarAgendamiento(idEditar); return; }
+    if (ev.target.getAttribute && ev.target.getAttribute('data-quitar-audio')) { quitarAudio(estado.porTipo[estado.tipo]); dibujarAudio(); return; }
     var i = ev.target.getAttribute && ev.target.getAttribute('data-quitar-foto');
     if (i === null || i === undefined) return;
     estado.porTipo[estado.tipo].fotos.splice(Number(i), 1);
@@ -680,6 +807,7 @@
     if (accion === 'reintentar-pendientes') enviarCola();
     if (accion === 'reintentar-ind') { aviso('ind', null); cargarIndicadores(); }
     if (accion === 'reintentar-inf') { aviso('ind', null); cargarRegistros(); }
+    if (accion === 'cancelar-edicion') { limpiarCheck(estado.porTipo[estado.tipo]); aviso('validacion', null); aviso('rechazo', null); dibujar(); }
   });
 
   // ───────── Guardar, cola sin conexión y confirmación ─────────
@@ -743,10 +871,10 @@
   }
 
   var $confirmacion = document.querySelector('.confirmacion');
-  function mostrarConfirmacion(pendiente, hoja, pct) {
+  function mostrarConfirmacion(pendiente, hoja, pct, editado) {
     $confirmacion.classList.toggle('confirmacion--pendiente', pendiente);
     $confirmacion.querySelector('.confirmacion__icono').textContent = pendiente ? '!' : '✓';
-    $confirmacion.querySelector('.confirmacion__titulo').textContent = pendiente ? 'Guardado en esta tablet' : 'Guardado ✓';
+    $confirmacion.querySelector('.confirmacion__titulo').textContent = pendiente ? 'Guardado en esta tablet' : editado ? 'Cambios guardados ✓' : 'Guardado ✓';
     $confirmacion.querySelector('.confirmacion__texto').textContent = pendiente
       ? 'Se enviará solo cuando vuelva la conexión.'
       : 'En la hoja ' + hoja + ' · ' + pct + ' % de cumplimiento.';
@@ -767,24 +895,31 @@
     }
     aviso('validacion', null);
     var payload = Logica.construirPayload(tipo, e.datos, e.marcados, CATALOGO, Logica.nuevoId(), new Date(), e.fotos);
-    cola.agregar(payload);
+    if (e.audio) payload.audio = { nombre: e.audio.nombre, tipo: e.audio.tipo, datos: e.audio.datos };
+    if (e.editando) { payload.idEnvio = e.editando.id; payload.editar = true; }
+    // El audio y las ediciones van directo (no a la cola sin conexión): el audio no entra en la memoria de la tablet.
+    var directo = !!payload.audio || !!payload.editar;
+    if (!directo) cola.agregar(payload);
     if (e.datos.asesor) escribirLS('posventa_ultimo', { sucursal: e.datos.sucursal, asesor: e.datos.asesor });
     $guardar.disabled = true;
-    $guardar.textContent = 'GUARDANDO…';
+    $guardar.textContent = payload.audio ? 'SUBIENDO AUDIO…' : 'GUARDANDO…';
     function listo() {
       $guardar.disabled = false;
-      $guardar.textContent = TEXTO_BOTON[estado.tipo];
+      $guardar.textContent = estado.porTipo[estado.tipo].editando ? 'GUARDAR CAMBIOS' : TEXTO_BOTON[estado.tipo];
     }
-    var enCola = cola.listar().some(function (p) { return p.idEnvio === payload.idEnvio; });
+    var enCola = !directo && cola.listar().some(function (p) { return p.idEnvio === payload.idEnvio; });
     if (!enCola) {
-      // Con fotos puede no entrar en la memoria de la tablet: se manda directo y, sin conexión, no se pierde lo cargado.
+      // Con fotos o audio puede no entrar en la memoria de la tablet: se manda directo y, sin conexión, no se pierde lo cargado.
       enviar(payload).then(function (r) {
         listo();
-        if (r && r.ok) mostrarConfirmacion(false, CATALOGO[tipo].hoja, Logica.porcentaje(payload.items));
-        else aviso('rechazo', htmlAviso('error', 'El Sheet rechazó el envío: ' + Vista.esc((r && r.error) || 'respuesta inválida') + '.'));
+        if (r && r.ok) {
+          if (tipo === 'agendamiento') { estado.visor.datos = null; estado.visor.error = ''; }
+          mostrarConfirmacion(false, CATALOGO[tipo].hoja, Logica.porcentaje(payload.items), !!payload.editar);
+        } else aviso('rechazo', htmlAviso('error', 'El Sheet rechazó el envío: ' + Vista.esc((r && r.error) || 'respuesta inválida') + '.'));
       }, function () {
         listo();
-        aviso('rechazo', htmlAviso('error', 'Sin conexión: con las fotos no entra en la memoria de la tablet. Volvé a guardar cuando haya señal (no se borró nada).'));
+        aviso('rechazo', htmlAviso('error', 'Sin conexión: ' + (payload.audio ? 'el audio' : payload.editar ? 'la edición' : 'con las fotos el check') +
+          ' no se pudo mandar. Volvé a guardar cuando haya señal (no se borró nada).'));
       });
       return;
     }
@@ -793,6 +928,7 @@
       var rechazado = res && res.rechazados.some(function (r) { return r.idEnvio === payload.idEnvio; });
       if (rechazado) return; // el aviso de rechazo ya está a la vista y el formulario queda como estaba
       var pendiente = cola.listar().some(function (p) { return p.idEnvio === payload.idEnvio; });
+      if (tipo === 'agendamiento' && !pendiente) { estado.visor.datos = null; estado.visor.error = ''; }
       mostrarConfirmacion(pendiente, CATALOGO[tipo].hoja, Logica.porcentaje(payload.items));
     });
   });
@@ -800,9 +936,7 @@
   // Cargar otro: limpia el check actual y conserva sucursal y asesor.
   document.getElementById('cargar-otro').addEventListener('click', function () {
     var e = estado.porTipo[estado.tipo];
-    e.marcados = {};
-    e.fotos = [];
-    CAMPOS_LIBRES.forEach(function (k) { delete e.datos[k]; });
+    limpiarCheck(e);
     if (e.datos.asesor) escribirLS('posventa_ultimo', { sucursal: e.datos.sucursal, asesor: e.datos.asesor });
     $confirmacion.hidden = true;
     dibujar();

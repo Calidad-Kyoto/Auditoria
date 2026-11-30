@@ -16,7 +16,7 @@ var COL_ID = 'ID envío';
 var FIJAS = {
   checkin: ['Fecha/Hora', 'Sucursal', 'Asesor', 'Nº OR', 'Patente', 'Cliente', 'Trabajo a realizar', '% Cumplimiento', 'Ítems OK', 'Ítems totales', 'Observaciones', COL_ID],
   checkout: ['Fecha/Hora', 'Sucursal', 'Asesor', 'Nº OR', 'Patente', 'Cliente', 'Trabajo a realizar', '% Cumplimiento', 'Ítems OK', 'Ítems totales', 'Observaciones', COL_ID],
-  agendamiento: ['Fecha/Hora', 'Sucursal', 'Asesor', 'Cliente', 'Patente', 'Fecha del turno', '% Cumplimiento', 'Ítems OK', 'Ítems totales', 'Observaciones', COL_ID],
+  agendamiento: ['Fecha/Hora', 'Sucursal', 'Asesor', 'Cliente', 'Patente', 'Fecha del turno', '% Cumplimiento', 'Ítems OK', 'Ítems totales', 'Observaciones', 'Audio', 'Última edición', COL_ID],
   general: ['Fecha/Hora', 'Sucursal', 'Asesor', '% Cumplimiento', 'Ítems OK', 'Ítems totales', 'Observaciones', COL_ID],
   auditoria: ['Fecha/Hora', 'Sucursal', 'Nº OR', 'Fecha de cierre', 'APS', 'Mecánico', 'Firma de control de calidad', '% Cumplimiento', 'Ítems OK', 'Ítems totales', 'Fotos', COL_ID]
 };
@@ -41,6 +41,8 @@ var VALORES = ['SI', 'NO', 'NO CORRESPONDE', ''];
 var MAX_OBSERVACIONES = 2000;
 var MAX_FOTOS = 5;
 var CARPETA_FOTOS = 'Auditoría de OR – fotos';
+var CARPETA_AUDIOS = 'Agendamiento – audios';
+var MAX_AUDIO_BASE64 = 28000000; // ~20 MB de audio (base64 ocupa un tercio más)
 
 // Desplegables de Auditoría de OR (copiados del Google Form). Se editan en la hoja Listas:
 // destildar "Activo" saca la opción de la página sin borrar el historial.

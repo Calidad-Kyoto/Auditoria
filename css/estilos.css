@@ -526,7 +526,7 @@ main#app { padding: 16px 24px 0; }
 }
 .fotos__boton:hover { background: var(--gris-ok); }
 .fotos__boton:focus-within { outline: 3px solid var(--rojo-nissan); outline-offset: 2px; }
-.fotos__input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.fotos__input, .audio__input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .fotos__lista { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .fotos__item { position: relative; }
 .fotos__item img { display: block; width: 110px; height: 110px; object-fit: cover; border: 1px solid var(--gris-borde); border-radius: 4px; }
@@ -818,6 +818,24 @@ span.casillero--si { background-image: none; color: var(--blanco); font-size: 20
 /* vista previa en pantalla: separación entre lo que en el PDF son páginas */
 .mensual-vista { max-width: 760px; padding: 16px; border: 1px solid var(--gris-borde); border-radius: 6px; background: var(--blanco); }
 .mensual__sucursal { margin-top: 22px; }
+
+/* ───────── Agendamiento: audio de la llamada y visor de lo cargado ───────── */
+
+.audio { margin: 22px 0 0; padding-bottom: 14px; border-bottom: 1px solid var(--gris-borde); }
+.audio__item { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+.audio__nombre { font-weight: 700; font-size: 14px; }
+.audio__item audio { height: 40px; max-width: 100%; }
+.audio__actual { margin: 10px 0 0; font-size: 14px; }
+.audio__actual a { color: var(--rojo-nissan); font-weight: 700; }
+.audio__actual--falta { color: var(--error); font-weight: 700; }
+.visor { margin-top: 22px; }
+.visor__tabla td { vertical-align: middle; }
+.visor__fila--editando { background: var(--info-fondo); }
+.visor__audio { color: var(--verde); font-weight: 700; }
+.visor__falta { color: var(--error); font-weight: 700; }
+.visor__editando { color: var(--gris-texto); font-style: italic; }
+.inf-acciones { display: flex; gap: 6px; }
+.inf-audio { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; font-size: 13px; text-decoration: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .celda, .protocolo__item, .opcion span { transition: none; }

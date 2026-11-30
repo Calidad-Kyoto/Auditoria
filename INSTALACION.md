@@ -85,3 +85,13 @@ de GitHub **Calidad-Kyoto**.
 4. Las fotos de cada auditoría se guardan en la carpeta de Drive **Auditoría de OR – fotos** (se crea
    sola con la primera foto) y el link queda en la columna `Fotos`. La primera vez Google pide
    permiso para usar Drive: aceptalo con la cuenta de Calidad.
+
+## 8. Audios de Agendamiento
+
+1. Los audios de las llamadas se guardan en la carpeta de Drive **Agendamiento – audios** (se crea sola con el
+   primer audio) y el link queda en la columna `Audio` de la pestaña `Agendamiento`.
+2. Los archivos quedan privados en el Drive de la cuenta de Calidad: el link sólo lo abre quien tenga acceso.
+3. Al pie de la solapa AGENDAMIENTO está la lista de lo cargado en el mes: **Editar** carga ese agendamiento en
+   el formulario para agregarle el audio o corregirlo; al guardar se actualiza la misma fila (columna
+   `Última edición`).
+

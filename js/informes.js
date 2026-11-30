@@ -112,7 +112,8 @@
           '<td class="ind-num">' + esc(fechaLinda(r.fecha)) + '</td><td>' + esc(String(r.valores.Sucursal || '').replace(/^KYOTO /, '')) + '</td>' +
           '<td>' + esc(quien(f.tipo, r.valores) || '—') + '</td><td>' + esc(referencia(f.tipo, r.valores)) + '</td>' +
           '<td class="ind-num">' + chip(res.pctOk) + '</td><td class="ind-num">' + (res.pctNo === null ? '—' : res.pctNo + ' %') + '</td>' +
-          '<td><button type="button" class="ind-boton inf-pdf" data-inf-pdf="' + esc(r.id) + '">PDF</button></td></tr>';
+          '<td class="inf-acciones"><button type="button" class="ind-boton inf-pdf" data-inf-pdf="' + esc(r.id) + '">PDF</button>' +
+          (/^https:\/\//.test(r.valores['Audio'] || '') ? '<a class="ind-boton inf-audio" href="' + esc(r.valores['Audio']) + '" target="_blank" rel="noopener">Audio</a>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
 
@@ -139,6 +140,45 @@
       ' cargado el ' + esc(fechaLinda(registro.fecha)) + (emitido ? ' · Emitido el ' + esc(fechaLinda(emitido)) : '') + '</footer></div>';
   }
 
+  // Visor al pie de AGENDAMIENTO: lo ya cargado en el mes, con el audio y un botón para editar.
+  // v: { mes, datos (respuesta de 'registros'), sinAudio, error }
+  function htmlVisor(v, editandoId) {
+    var datos = v.datos;
+    var meses = (datos && datos.meses) || [v.mes];
+    var mes = (datos && datos.mes) || v.mes;
+    var cab = '<h2 class="pestana">AGENDAMIENTOS CARGADOS</h2>' +
+      '<p class="check__intro">Tocá <b>Editar</b> para corregir un agendamiento o agregarle el audio que faltó. Los cambios se guardan en la misma fila del Sheet.</p>' +
+      '<div class="ind-controles"><label class="campo"><span>Mes</span><select id="visor-mes">' + meses.map(function (m) {
+        return '<option value="' + esc(m) + '"' + (m === mes ? ' selected' : '') + '>' + esc(mayuscula(nombreMes(m))) + '</option>';
+      }).join('') + '</select></label>' +
+      '<label class="inf-todos"><input type="checkbox" id="visor-sin-audio"' + (v.sinAudio ? ' checked' : '') + '> Sólo los que no tienen audio</label>' +
+      '<div class="ind-acciones"><button type="button" id="visor-actualizar" class="ind-boton">Actualizar</button></div></div>';
+    if (v.error) return cab + '<p class="ind-error">' + esc(v.error) + '</p>';
+    if (!datos) return cab + '<p class="ind-nada">Cargando agendamientos…</p>';
+    var regs = datos.registros.filter(function (r) { return !v.sinAudio || !String(r.valores['Audio'] || '').trim(); });
+    if (!regs.length) {
+      return cab + '<p class="ind-nada">' + (v.sinAudio && datos.registros.length
+        ? 'Todos los agendamientos de ' + esc(nombreMes(mes)) + ' tienen audio.'
+        : 'No hay agendamientos cargados en ' + esc(nombreMes(mes)) + '.') + '</p>';
+    }
+    return cab + '<div class="ind-tabla-caja"><table class="ind-tabla inf-tabla visor__tabla"><thead><tr><th>Cargado el</th><th>Sucursal</th>' +
+      '<th>Quién atendió</th><th>Cliente</th><th>Patente</th><th>Turno</th><th>% OK</th><th>Audio</th><th></th></tr></thead><tbody>' +
+      regs.map(function (r) {
+        var x = r.valores;
+        var audio = String(x['Audio'] || '').trim();
+        var editando = r.id === editandoId;
+        return '<tr class="visor__fila' + (editando ? ' visor__fila--editando' : '') + '"><td class="ind-num">' + esc(fechaLinda(r.fecha)) + '</td>' +
+          '<td>' + esc(String(x['Sucursal'] || '').replace(/^KYOTO /, '')) + '</td><td>' + esc(x['Asesor'] || '—') + '</td>' +
+          '<td>' + esc(x['Cliente'] || '—') + '</td><td>' + esc(x['Patente'] || '—') + '</td><td>' + esc(fechaLinda(x['Fecha del turno']) || '—') + '</td>' +
+          '<td class="ind-num">' + chip(resumen('agendamiento', x, CATALOGO_VISOR.catalogo).pctOk) + '</td>' +
+          '<td>' + (/^https:\/\//.test(audio) ? '<a class="visor__audio" href="' + esc(audio) + '" target="_blank" rel="noopener">Escuchar</a>' : '<span class="visor__falta">Falta</span>') + '</td>' +
+          '<td>' + (editando ? '<span class="visor__editando">Editando…</span>' : '<button type="button" class="ind-boton inf-pdf" data-editar="' + esc(r.id) + '">Editar</button>') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  // El visor necesita el catálogo para el % OK; se lo pasa app.js (en Node lo pasan los tests).
+  var CATALOGO_VISOR = { catalogo: null };
+  function usarCatalogo(c) { CATALOGO_VISOR.catalogo = c; }
+
   function nombreArchivo(tipo, registros, mes) {
     var nombre;
     if (registros.length === 1) {
@@ -154,6 +194,6 @@
   return {
     TIPOS: TIPOS, DATOS: DATOS, esc: esc, nombreMes: nombreMes, fechaLinda: fechaLinda, hojaDe: hojaDe,
     resumen: resumen, filtrar: filtrar, htmlControles: htmlControles, htmlLista: htmlLista, htmlRegistro: htmlRegistro,
-    nombreArchivo: nombreArchivo
+    nombreArchivo: nombreArchivo, htmlVisor: htmlVisor, usarCatalogo: usarCatalogo
   };
 });

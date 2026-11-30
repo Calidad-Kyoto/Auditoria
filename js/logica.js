@@ -122,6 +122,32 @@
     return payload;
   }
 
+  // ───── Editar un check guardado: pasar la fila del Sheet ({ encabezado: valor }) al formulario ─────
+
+  var CAMPOS_HOJA = { 'Sucursal': 'sucursal', 'Asesor': 'asesor', 'Nº OR': 'or', 'Patente': 'patente', 'Cliente': 'cliente',
+    'Fecha del turno': 'fechaTurno', 'Observaciones': 'observaciones', 'Trabajo a realizar': 'trabajo',
+    'Fecha de cierre': 'fechaCierre', 'APS': 'aps', 'Mecánico': 'mecanico', 'Firma de control de calidad': 'firmaCalidad' };
+
+  function datosDesdeValores(valores) {
+    var d = {};
+    Object.keys(CAMPOS_HOJA).forEach(function (h) {
+      if (valores[h] !== undefined && valores[h] !== '') d[CAMPOS_HOJA[h]] = String(valores[h]);
+    });
+    return d;
+  }
+
+  function marcadosDesdeValores(tipo, valores, catalogo) {
+    var m = {};
+    itemsDe(catalogo, tipo).forEach(function (i) {
+      var v = valores[i.etiqueta];
+      if (v === undefined || v === '') return;
+      if (i.observacion) m[i.id] = String(v);
+      else if (i.opciones) { if (i.opciones.indexOf(v) >= 0) m[i.id] = v; }
+      else m[i.id] = v === 'SI';
+    });
+    return m;
+  }
+
   // Cola de envíos pendientes guardada en localStorage (o cualquier objeto con getItem/setItem).
   function crearCola(almacen, clave) {
     clave = clave || 'posventa_cola';
@@ -166,6 +192,8 @@
     patenteValida: patenteValida,
     validarDatos: validarDatos,
     validarRespuestas: validarRespuestas,
+    datosDesdeValores: datosDesdeValores,
+    marcadosDesdeValores: marcadosDesdeValores,
     visible: visible,
     progreso: progreso,
     itemsDe: itemsDe,

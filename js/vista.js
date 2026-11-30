@@ -117,6 +117,17 @@
       (links.length ? links.length + (links.length === 1 ? ' foto adjunta' : ' fotos adjuntas') + ' (carpeta de Drive «Auditoría de OR – fotos»):' : 'Sin fotos adjuntas.') +
       '</p>' + (links.length ? '<ol class="fotos__links">' + links.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ol>' : '') + '</div>';
   }
+  function bloqueAudio(c) {
+    if (!INF) {
+      return '<div class="audio"><h3 class="observaciones__titulo">AUDIO DE LA LLAMADA</h3><p class="fotos__ayuda">' + esc(c.audio.ayuda) + '</p>' +
+        '<label class="fotos__boton">+ Elegir audio<input type="file" class="audio__input" accept="audio/*,.mp3,.m4a,.ogg,.opus,.wav,.aac,.amr"></label>' +
+        '<div class="audio__elegido"></div></div>';
+    }
+    var link = String(INF['Audio'] || '').trim();
+    return '<div class="audio"><h3 class="observaciones__titulo">AUDIO DE LA LLAMADA</h3><p class="fotos__ayuda">' +
+      (link ? 'Grabación guardada en la carpeta de Drive «Agendamiento – audios»:' : 'Sin audio cargado.') + '</p>' +
+      (link ? '<p class="fotos__links">' + esc(link) + '</p>' : '') + '</div>';
+  }
   function bloqueObservaciones() {
     if (!INF) {
       return '<div class="observaciones"><h3 class="observaciones__titulo">OBSERVACIONES</h3>' +
@@ -134,6 +145,7 @@
         (c.intro ? '<p class="check__intro">' + esc(c.intro) + '</p>' : '') +
         (c.fotos ? bloqueFotos(c) : '') +
         c.secciones.map(seccion).join('') +
+        (c.audio ? bloqueAudio(c) : '') +
         (c.observaciones ? bloqueObservaciones() : '') +
         '</section>';
     } finally {
